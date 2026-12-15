@@ -33,6 +33,9 @@
 	"icon": "logo.png",
 	"id": "${mod_id}",
 	"license": "${mod_license}",
+	"mixins": [
+		"gdmc_http_interface.fabric.mixins.json"
+	],
 	"name": "${mod_name}",
 	"schemaVersion": 1,
 	"version": "${mod_version}"

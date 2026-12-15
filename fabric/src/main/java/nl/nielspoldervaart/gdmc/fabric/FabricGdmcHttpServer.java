@@ -22,8 +22,15 @@ public class FabricGdmcHttpServer extends GdmcHttpServer {
 		}
 		FabricGdmcHttpServer.startServer(
 			FabricGdmcHttpServer.getHttpServerHostConfig(),
-			FabricGdmcHttpServer.getHttpServerPortConfig()
+			FabricGdmcHttpServer.getHttpServerPortConfig(),
+			GdmcHttpConfig.MCP_ENABLED
 		);
+		if (GdmcHttpConfig.WEBSOCKET_ENABLED) {
+			FabricGdmcHttpServer.startWebSocketServer(
+				FabricGdmcHttpServer.getHttpServerHostConfig(),
+				GdmcHttpConfig.WEBSOCKET_PORT
+			);
+		}
 	}
 
 }

@@ -6,6 +6,9 @@ import net.fabricmc.fabric.api.command.v2.ArgumentTypeRegistry;
 import net.fabricmc.fabric.api.event.lifecycle.v1.ServerLifecycleEvents;
 import net.fabricmc.fabric.api.event.lifecycle.v1.ServerLifecycleEvents.ServerStarting;
 import net.fabricmc.fabric.api.event.lifecycle.v1.ServerLifecycleEvents.ServerStopping;
+import net.fabricmc.fabric.api.event.lifecycle.v1.ServerTickEvents;
+import net.fabricmc.fabric.api.event.player.PlayerBlockBreakEvents;
+import net.fabricmc.fabric.api.message.v1.ServerMessageEvents;
 import net.fabricmc.fabric.api.networking.v1.PacketSender;
 import net.fabricmc.fabric.api.networking.v1.ServerPlayConnectionEvents;
 import net.fabricmc.fabric.api.networking.v1.ServerPlayConnectionEvents.Join;
@@ -20,6 +23,7 @@ import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.server.network.ServerGamePacketListenerImpl;
 import nl.nielspoldervaart.gdmc.common.commands.GetHttpInterfacePort;
 import nl.nielspoldervaart.gdmc.common.commands.BuildAreaCommand;
+import nl.nielspoldervaart.gdmc.common.events.GdmcEvents;
 import nl.nielspoldervaart.gdmc.common.utils.BuildArea;
 import nl.nielspoldervaart.gdmc.common.utils.Feedback;
 import nl.nielspoldervaart.gdmc.common.utils.ModVersionRecord;
@@ -53,6 +57,7 @@ public class GdmcHttpMod implements ModInitializer, ServerStarting, ServerStoppi
 		ServerLifecycleEvents.SERVER_STARTING.register(this);
 		ServerLifecycleEvents.SERVER_STOPPING.register(this);
 		ServerPlayConnectionEvents.JOIN.register(this);
+		registerGameEventHooks();
 
 		ArgumentTypeRegistry.registerArgumentType(
 			Identifier.fromNamespaceAndPath(MODID, "saved_build_area_name_argument"),
@@ -88,6 +93,7 @@ public class GdmcHttpMod implements ModInitializer, ServerStarting, ServerStoppi
 	@Override
 	public void onPlayReady(ServerGamePacketListenerImpl handler, PacketSender sender, MinecraftServer server) {
 		ServerPlayer player = handler.getPlayer();
+		GdmcEvents.onPlayerJoin(player);
 		player.sendSystemMessage(
 			FabricGdmcHttpServer.hasHttpServerStarted ? successMessage() : failureMessage()
 		);
@@ -96,13 +102,24 @@ public class GdmcHttpMod implements ModInitializer, ServerStarting, ServerStoppi
 	}
 
 	private static Component successMessage() {
-		return Feedback.chatMessage("Server started at ").append(
-			Feedback.copyOnClickText(String.format(
-				"http://%s:%s/",
-				FabricGdmcHttpServer.getCurrentHttpHost(),
-				FabricGdmcHttpServer.getCurrentHttpPort()
-			))
+		return FabricGdmcHttpServer.serverStartedMessage();
+	}
+
+	/**
+	 * Forward game events to WebSocket clients. Block placement is reported by
+	 * {@link nl.nielspoldervaart.gdmc.fabric.mixin.BlockItemMixin}, since Fabric API has no event for it.
+	 */
+	private static void registerGameEventHooks() {
+		ServerMessageEvents.CHAT_MESSAGE.register((message, sender, params) ->
+			GdmcEvents.onChatMessage(sender, message.signedContent())
 		);
+		ServerPlayConnectionEvents.DISCONNECT.register((handler, server) ->
+			GdmcEvents.onPlayerLeave(handler.getPlayer())
+		);
+		PlayerBlockBreakEvents.AFTER.register((level, player, pos, state, blockEntity) ->
+			GdmcEvents.onBlockBreak(level, player, pos, state)
+		);
+		ServerTickEvents.END_SERVER_TICK.register(GdmcEvents::onServerTick);
 	}
 
 	private static Component failureMessage() {

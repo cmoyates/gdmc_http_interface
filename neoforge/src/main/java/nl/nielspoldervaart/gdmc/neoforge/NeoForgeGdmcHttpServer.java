@@ -22,8 +22,15 @@ public class NeoForgeGdmcHttpServer extends GdmcHttpServer {
 		}
 		NeoForgeGdmcHttpServer.startServer(
 			NeoForgeGdmcHttpServer.getHttpServerHostConfig(),
-			NeoForgeGdmcHttpServer.getHttpServerPortConfig()
+			NeoForgeGdmcHttpServer.getHttpServerPortConfig(),
+			GdmcHttpConfig.MCP_ENABLED.get()
 		);
+		if (GdmcHttpConfig.WEBSOCKET_ENABLED.get()) {
+			NeoForgeGdmcHttpServer.startWebSocketServer(
+				NeoForgeGdmcHttpServer.getHttpServerHostConfig(),
+				GdmcHttpConfig.WEBSOCKET_PORT.get()
+			);
+		}
 	}
 
 }

@@ -9,18 +9,25 @@ import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.network.chat.Component;
 import net.minecraft.resources.Identifier;
 import net.minecraft.server.MinecraftServer;
+import net.minecraft.server.level.ServerPlayer;
+import net.minecraft.world.level.Level;
+import net.neoforged.bus.api.EventPriority;
 import net.neoforged.bus.api.IEventBus;
 import net.neoforged.bus.api.SubscribeEvent;
 import net.neoforged.fml.ModContainer;
 import net.neoforged.fml.common.Mod;
 import net.neoforged.fml.config.ModConfig;
 import net.neoforged.neoforge.common.NeoForge;
+import net.neoforged.neoforge.event.ServerChatEvent;
+import net.neoforged.neoforge.event.level.BlockEvent;
+import net.neoforged.neoforge.event.tick.ServerTickEvent;
 import net.neoforged.neoforge.event.entity.player.PlayerEvent;
 import net.neoforged.neoforge.event.server.ServerStartingEvent;
 import net.neoforged.neoforge.event.server.ServerStoppingEvent;
 import net.neoforged.neoforge.registries.RegisterEvent;
 import nl.nielspoldervaart.gdmc.common.commands.GetHttpInterfacePort;
 import nl.nielspoldervaart.gdmc.common.commands.BuildAreaCommand;
+import nl.nielspoldervaart.gdmc.common.events.GdmcEvents;
 import nl.nielspoldervaart.gdmc.common.utils.BuildArea;
 import nl.nielspoldervaart.gdmc.common.utils.Feedback;
 import nl.nielspoldervaart.gdmc.common.utils.SavedBuildAreaNameArgument;
@@ -84,6 +91,9 @@ public class GdmcHttpMod {
 	@SuppressWarnings("MethodMayBeStatic")
 	@SubscribeEvent
 	public void onPlayerLogIn(PlayerEvent.PlayerLoggedInEvent event) {
+		if (event.getEntity() instanceof ServerPlayer serverPlayer) {
+			GdmcEvents.onPlayerJoin(serverPlayer);
+		}
 		event.getEntity().displayClientMessage(
 			NeoForgeGdmcHttpServer.hasHttpServerStarted ? successMessage() : failureMessage(),
 			false
@@ -93,17 +103,46 @@ public class GdmcHttpMod {
 	}
 
 	private static Component successMessage() {
-		String currentHttpHost = NeoForgeGdmcHttpServer.getCurrentHttpHost();
-		if (currentHttpHost.equals("::")) {
-			currentHttpHost = "localhost";
+		return NeoForgeGdmcHttpServer.serverStartedMessage();
+	}
+
+	// Game events forwarded to WebSocket clients. LOWEST priority, and cancelled events are skipped,
+	// so only things that actually happen get reported.
+
+	@SuppressWarnings("MethodMayBeStatic")
+	@SubscribeEvent
+	public void onPlayerLogOut(PlayerEvent.PlayerLoggedOutEvent event) {
+		if (event.getEntity() instanceof ServerPlayer serverPlayer) {
+			GdmcEvents.onPlayerLeave(serverPlayer);
 		}
-		return Feedback.chatMessage("Server started at ").append(
-			Feedback.copyOnClickText(String.format(
-				"http://%s:%s/",
-				currentHttpHost,
-				NeoForgeGdmcHttpServer.getCurrentHttpPort()
-			))
-		);
+	}
+
+	@SuppressWarnings("MethodMayBeStatic")
+	@SubscribeEvent(priority = EventPriority.LOWEST)
+	public void onChat(ServerChatEvent event) {
+		GdmcEvents.onChatMessage(event.getPlayer(), event.getRawText());
+	}
+
+	@SuppressWarnings("MethodMayBeStatic")
+	@SubscribeEvent(priority = EventPriority.LOWEST)
+	public void onBlockBreak(BlockEvent.BreakEvent event) {
+		if (event.getLevel() instanceof Level level) {
+			GdmcEvents.onBlockBreak(level, event.getPlayer(), event.getPos(), event.getState());
+		}
+	}
+
+	@SuppressWarnings("MethodMayBeStatic")
+	@SubscribeEvent(priority = EventPriority.LOWEST)
+	public void onBlockPlace(BlockEvent.EntityPlaceEvent event) {
+		if (event.getLevel() instanceof Level level) {
+			GdmcEvents.onBlockPlace(level, event.getEntity(), event.getPos(), event.getPlacedBlock());
+		}
+	}
+
+	@SuppressWarnings("MethodMayBeStatic")
+	@SubscribeEvent
+	public void onServerTick(ServerTickEvent.Post event) {
+		GdmcEvents.onServerTick(event.getServer());
 	}
 
 	private static Component failureMessage() {

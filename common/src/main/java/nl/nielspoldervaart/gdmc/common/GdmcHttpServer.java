@@ -1,8 +1,10 @@
 package nl.nielspoldervaart.gdmc.common;
 
 import com.sun.net.httpserver.HttpServer;
+import net.minecraft.network.chat.MutableComponent;
 import net.minecraft.server.MinecraftServer;
 import nl.nielspoldervaart.gdmc.common.bridge.EndpointDispatcher;
+import nl.nielspoldervaart.gdmc.common.utils.Feedback;
 import nl.nielspoldervaart.gdmc.common.bridge.EndpointRegistry;
 import nl.nielspoldervaart.gdmc.common.mcp.McpHttpHandler;
 import nl.nielspoldervaart.gdmc.common.websocket.GdmcWebSocketServer;
@@ -20,6 +22,7 @@ public class GdmcHttpServer {
     public static MinecraftServer mcServer;
 
     public static boolean hasHttpServerStarted = false;
+    private static boolean isMcpEnabled = false;
 
     public static int getCurrentHttpPort() {
         return httpServer.getAddress().getPort();
@@ -45,6 +48,7 @@ public class GdmcHttpServer {
         }
         httpServer = HttpServer.create(httpServerAddress, 0);
         httpServer.setExecutor(null); // creates a default executor
+        GdmcHttpServer.isMcpEnabled = isMcpEnabled;
         createContexts(isMcpEnabled);
         httpServer.start();
         hasHttpServerStarted = true;
@@ -64,6 +68,30 @@ public class GdmcHttpServer {
             LOGGER.error("Unable to start WebSocket server on port {}", portNumber, e);
             return false;
         }
+    }
+
+    /**
+     * Chat message listing the HTTP address and, when running, the WebSocket and MCP addresses.
+     */
+    public static MutableComponent serverStartedMessage() {
+        String displayHost = getCurrentHttpHost();
+        if (displayHost.equals("0.0.0.0") || displayHost.equals("::")) {
+            displayHost = "localhost";
+        }
+        MutableComponent message = Feedback.chatMessage("Server started at ").append(
+            Feedback.copyOnClickText(String.format("http://%s:%s/", displayHost, getCurrentHttpPort()))
+        );
+        if (GdmcWebSocketServer.hasStarted) {
+            message.append(", WebSocket at ").append(
+                Feedback.copyOnClickText(String.format("ws://%s:%s/", displayHost, GdmcWebSocketServer.getCurrentPort()))
+            );
+        }
+        if (isMcpEnabled) {
+            message.append(", MCP at ").append(
+                Feedback.copyOnClickText(String.format("http://%s:%s/mcp", displayHost, getCurrentHttpPort()))
+            );
+        }
+        return message;
     }
 
     public static void stopServer() {
