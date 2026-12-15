@@ -2,12 +2,19 @@ package nl.nielspoldervaart.gdmc.common;
 
 import com.sun.net.httpserver.HttpServer;
 import net.minecraft.server.MinecraftServer;
-import nl.nielspoldervaart.gdmc.common.handlers.*;
+import nl.nielspoldervaart.gdmc.common.bridge.EndpointDispatcher;
+import nl.nielspoldervaart.gdmc.common.bridge.EndpointRegistry;
+import nl.nielspoldervaart.gdmc.common.mcp.McpHttpHandler;
+import nl.nielspoldervaart.gdmc.common.websocket.GdmcWebSocketServer;
+import org.apache.logging.log4j.LogManager;
+import org.apache.logging.log4j.Logger;
 
 import java.io.IOException;
 import java.net.InetSocketAddress;
 
 public class GdmcHttpServer {
+    private static final Logger LOGGER = LogManager.getLogger();
+
     private static HttpServer httpServer;
     private static InetSocketAddress httpServerAddress;
     public static MinecraftServer mcServer;
@@ -23,6 +30,13 @@ public class GdmcHttpServer {
     }
 
     public static void startServer(String hostAddress, int portNumber) throws IOException {
+        startServer(hostAddress, portNumber, true);
+    }
+
+    /**
+     * @param isMcpEnabled if {@code true}, also serve the MCP endpoint at {@code /mcp}
+     */
+    public static void startServer(String hostAddress, int portNumber, boolean isMcpEnabled) throws IOException {
         // Create HTTP server on localhost with the host address and port number defined in the config file.
         if (hostAddress == null || hostAddress.equals("localhost")) {
             httpServerAddress = new InetSocketAddress(portNumber);
@@ -31,9 +45,25 @@ public class GdmcHttpServer {
         }
         httpServer = HttpServer.create(httpServerAddress, 0);
         httpServer.setExecutor(null); // creates a default executor
-        createContexts();
+        createContexts(isMcpEnabled);
         httpServer.start();
         hasHttpServerStarted = true;
+    }
+
+    /**
+     * Start the WebSocket server. A failure here is logged and returned rather than thrown, so the HTTP
+     * server keeps running without it.
+     *
+     * @return {@code true} if the WebSocket server started
+     */
+    public static boolean startWebSocketServer(String hostAddress, int portNumber) {
+        try {
+            GdmcWebSocketServer.startServer(mcServer, hostAddress, portNumber);
+            return true;
+        } catch (Exception e) {
+            LOGGER.error("Unable to start WebSocket server on port {}", portNumber, e);
+            return false;
+        }
     }
 
     public static void stopServer() {
@@ -41,19 +71,24 @@ public class GdmcHttpServer {
             httpServer.stop(5);
         }
         hasHttpServerStarted = false;
+        GdmcWebSocketServer.stopServer();
     }
 
-    private static void createContexts() {
-        httpServer.createContext("/command", new CommandHandler(mcServer));
-        httpServer.createContext("/chunks", new ChunksHandler(mcServer));
-        httpServer.createContext("/blocks", new BlocksHandler(mcServer));
-        httpServer.createContext("/buildarea", new BuildAreaHandler(mcServer));
-        httpServer.createContext("/version", new MinecraftVersionHandler(mcServer));
-        httpServer.createContext("/biomes", new BiomesHandler(mcServer));
-        httpServer.createContext("/structure", new StructureHandler(mcServer));
-        httpServer.createContext("/entities", new EntitiesHandler(mcServer));
-        httpServer.createContext("/players", new PlayersHandler(mcServer));
-        httpServer.createContext("/heightmap", new HeightmapHandler(mcServer));
-        httpServer.createContext("/", new InterfaceInfoHandler(mcServer));
+    private static void createContexts(boolean isMcpEnabled) {
+        for (EndpointRegistry.Endpoint endpoint : EndpointRegistry.ENDPOINTS) {
+            // Fresh handler per request, run under the lock shared with the WebSocket and MCP transports.
+            httpServer.createContext(endpoint.pathPrefix(), exchange -> {
+                try {
+                    EndpointDispatcher.runExclusively(() -> endpoint.handlerFactory().apply(mcServer).handle(exchange));
+                } catch (IOException | RuntimeException e) {
+                    throw e;
+                } catch (Exception e) {
+                    throw new IOException(e);
+                }
+            });
+        }
+        if (isMcpEnabled) {
+            httpServer.createContext("/mcp", new McpHttpHandler(mcServer));
+        }
     }
 }
