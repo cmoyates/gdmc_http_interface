@@ -168,7 +168,7 @@ public final class McpTools {
 
 		TOOLS.add(new Tool(
 			"get_heightmap", "Get heightmap",
-			"Get the height of the highest block per column in an area, as a 2D array. At most " + MAX_HEIGHTMAP_COLUMNS + " columns per call.",
+			"Get the height of the highest block per column in an area, as a 2D array indexed [x offset][z offset]. At most " + MAX_HEIGHTMAP_COLUMNS + " columns per call.",
 			new SchemaBuilder()
 				.integer("x", "X coordinate of the area's corner.").integer("z", "Z coordinate of the area's corner.")
 				.integer("dx", "Size along X. Defaults to 1.").integer("dz", "Size along Z. Defaults to 1.")

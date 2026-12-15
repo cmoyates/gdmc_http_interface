@@ -7,7 +7,9 @@ import com.google.gson.JsonParseException;
 import com.google.gson.JsonParser;
 import io.netty.bootstrap.ServerBootstrap;
 import io.netty.channel.Channel;
+import io.netty.channel.ChannelFutureListener;
 import io.netty.channel.ChannelHandlerContext;
+import io.netty.channel.ChannelInboundHandlerAdapter;
 import io.netty.channel.ChannelInitializer;
 import io.netty.channel.EventLoopGroup;
 import io.netty.channel.MultiThreadIoEventLoopGroup;
@@ -15,7 +17,12 @@ import io.netty.channel.SimpleChannelInboundHandler;
 import io.netty.channel.nio.NioIoHandler;
 import io.netty.channel.socket.SocketChannel;
 import io.netty.channel.socket.nio.NioServerSocketChannel;
+import io.netty.handler.codec.http.DefaultFullHttpResponse;
+import io.netty.handler.codec.http.FullHttpRequest;
+import io.netty.handler.codec.http.HttpHeaderNames;
 import io.netty.handler.codec.http.HttpObjectAggregator;
+import io.netty.handler.codec.http.HttpResponseStatus;
+import io.netty.handler.codec.http.HttpVersion;
 import io.netty.handler.codec.http.HttpServerCodec;
 import io.netty.handler.codec.http.websocketx.TextWebSocketFrame;
 import io.netty.handler.codec.http.websocketx.WebSocketFrame;
@@ -25,6 +32,7 @@ import io.netty.handler.codec.http.websocketx.WebSocketServerProtocolHandler;
 import net.minecraft.server.MinecraftServer;
 import nl.nielspoldervaart.gdmc.common.bridge.EndpointDispatcher;
 import nl.nielspoldervaart.gdmc.common.events.GdmcEvents;
+import nl.nielspoldervaart.gdmc.common.utils.OriginPolicy;
 import org.apache.logging.log4j.LogManager;
 import org.apache.logging.log4j.Logger;
 
@@ -99,6 +107,7 @@ public final class GdmcWebSocketServer {
 						channel.pipeline()
 							.addLast(new HttpServerCodec())
 							.addLast(new HttpObjectAggregator(65536))
+							.addLast(new OriginCheckHandler())
 							.addLast(new WebSocketServerProtocolHandler(
 								WebSocketServerProtocolConfig.newBuilder()
 									.websocketPath("/")
@@ -174,6 +183,26 @@ public final class GdmcWebSocketServer {
 				channel.writeAndFlush(new TextWebSocketFrame(messageText));
 			}
 		});
+	}
+
+	/**
+	 * Rejects WebSocket handshakes from web pages not served by this machine, so a website open in the
+	 * player's browser cannot drive the world (cross-site WebSocket hijacking).
+	 */
+	private static final class OriginCheckHandler extends ChannelInboundHandlerAdapter {
+		@Override
+		public void channelRead(ChannelHandlerContext context, Object message) throws Exception {
+			if (message instanceof FullHttpRequest request) {
+				String origin = request.headers().get(HttpHeaderNames.ORIGIN);
+				if (!OriginPolicy.isAllowed(origin)) {
+					request.release();
+					context.writeAndFlush(new DefaultFullHttpResponse(HttpVersion.HTTP_1_1, HttpResponseStatus.FORBIDDEN))
+						.addListener(ChannelFutureListener.CLOSE);
+					return;
+				}
+			}
+			super.channelRead(context, message);
+		}
 	}
 
 	private static final class FrameHandler extends SimpleChannelInboundHandler<WebSocketFrame> {

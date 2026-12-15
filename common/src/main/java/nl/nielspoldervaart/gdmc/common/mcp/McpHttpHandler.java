@@ -10,15 +10,14 @@ import com.sun.net.httpserver.HttpExchange;
 import com.sun.net.httpserver.HttpHandler;
 import net.minecraft.server.MinecraftServer;
 import nl.nielspoldervaart.gdmc.common.utils.ModVersionRecord;
+import nl.nielspoldervaart.gdmc.common.utils.OriginPolicy;
 import org.apache.logging.log4j.LogManager;
 import org.apache.logging.log4j.Logger;
 
 import java.io.IOException;
 import java.io.OutputStream;
-import java.net.URI;
 import java.nio.charset.StandardCharsets;
 import java.util.List;
-import java.util.Set;
 
 /**
  * Model Context Protocol server over the Streamable HTTP transport, at {@code /mcp} on the HTTP server.
@@ -34,7 +33,6 @@ public class McpHttpHandler implements HttpHandler {
 	static final String MODERN_PROTOCOL_VERSION = "2026-07-28";
 	static final List<String> LEGACY_PROTOCOL_VERSIONS = List.of("2025-11-25", "2025-06-18", "2025-03-26");
 	private static final String PROTOCOL_VERSION_META_KEY = "io.modelcontextprotocol/protocolVersion";
-	private static final Set<String> LOCAL_ORIGIN_HOSTS = Set.of("localhost", "127.0.0.1", "[::1]", "::1");
 
 	// JSON-RPC and MCP error codes
 	private static final int PARSE_ERROR = -32700;
@@ -60,7 +58,7 @@ public class McpHttpHandler implements HttpHandler {
 		try {
 			Headers requestHeaders = exchange.getRequestHeaders();
 			String origin = requestHeaders.getFirst("Origin");
-			if (origin != null && !isLocalOrigin(origin)) {
+			if (!OriginPolicy.isAllowed(origin)) {
 				send(exchange, new Reply(403, errorResponse(null, INVALID_REQUEST, "Origin not allowed: " + origin)));
 				return;
 			}
@@ -281,19 +279,6 @@ public class McpHttpHandler implements HttpHandler {
 		return response;
 	}
 
-	/**
-	 * Only pages served from this machine may call the MCP endpoint from a browser, which guards against DNS
-	 * rebinding attacks. Requests without an Origin header (non-browser clients) are always allowed.
-	 */
-	private static boolean isLocalOrigin(String origin) {
-		try {
-			String host = URI.create(origin).getHost();
-			return host != null && LOCAL_ORIGIN_HOSTS.contains(host.toLowerCase());
-		} catch (IllegalArgumentException e) {
-			return false;
-		}
-	}
-
 	private static void sendPreflight(HttpExchange exchange, String origin) throws IOException {
 		Headers responseHeaders = exchange.getResponseHeaders();
 		if (origin != null) {
@@ -308,7 +293,7 @@ public class McpHttpHandler implements HttpHandler {
 	private static void send(HttpExchange exchange, Reply reply) throws IOException {
 		Headers responseHeaders = exchange.getResponseHeaders();
 		String origin = exchange.getRequestHeaders().getFirst("Origin");
-		if (origin != null && isLocalOrigin(origin)) {
+		if (origin != null && OriginPolicy.isLocalOrigin(origin)) {
 			responseHeaders.set("Access-Control-Allow-Origin", origin);
 			responseHeaders.set("Vary", "Origin");
 		}
