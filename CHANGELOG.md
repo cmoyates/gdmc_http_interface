@@ -1,3 +1,10 @@
+# Unreleased
+
+- NEW: WebSocket interface at `ws://localhost:9001/` (configurable). Supports every HTTP endpoint over one persistent connection, with requests matched to responses by `id`. See [docs/WebSocket](docs/WebSocket.md).
+- NEW: WebSocket event subscriptions: `chat`, `player_join`, `player_leave`, `player_move`, `block_break`, `block_place`.
+- NEW: MCP (Model Context Protocol) server at `http://localhost:9000/mcp` with tools for blocks, commands, heightmaps, biomes, entities, players and the build area. See [docs/MCP](docs/MCP.md).
+- NEW: Config settings `websocket_enabled`, `websocket_port` and `mcp_enabled`.
+
 # GDMC-HTTP 1.8.4 (Minecraft 1.21.11)
 
 - NEW: All routes now also support the `OPTIONS` method for [CORS preflight requests](https://developer.mozilla.org/en-US/docs/Glossary/Preflight_request). Thanks to [MoltenCoffee](https://github.com/MoltenCoffee)!

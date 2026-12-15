@@ -102,6 +102,14 @@ When the HTTP interface is active, you have access to the following HTTP endpoin
 
 Detailed documentation of the endpoints can be found at [docs/Endpoints](https://github.com/Niels-NTG/gdmc_http_interface/blob/v1.8.4/docs/Endpoints.md).
 
+### WebSocket
+
+The same endpoints are also available over a WebSocket connection at `ws://localhost:9001/`. A single open connection avoids per-request HTTP overhead and lets clients send many requests at once. Clients can also subscribe to game events (chat, players joining, leaving and moving, blocks broken and placed) that the mod pushes as they happen. See [docs/WebSocket](docs/WebSocket.md).
+
+### MCP (for AI agents)
+
+The mod includes a [Model Context Protocol](https://modelcontextprotocol.io) server at `http://localhost:9000/mcp`, so AI agents and coding assistants can read and edit the world through tools. With Claude Code, for example: `claude mcp add --transport http gdmc http://localhost:9000/mcp`. See [docs/MCP](docs/MCP.md).
+
 ### Commands
 
 This mod adds the following custom console commands to the game:
